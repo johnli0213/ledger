@@ -77,7 +77,10 @@ li small{color:var(--mute)}li b{white-space:nowrap}
 .rp .wk{display:flex;gap:6px;margin-bottom:8px}
 .rp .wk button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;font-size:15px}
 .rp .sec{width:100%;min-height:48px;margin-top:10px;border:1px solid var(--ink);border-radius:12px;background:none;font-weight:600}
-.rp .grand{display:flex;justify-content:space-between;font-weight:600;padding:10px 0 0;font-size:17px}
+.rp .sub{display:grid;grid-template-columns:minmax(0,1fr) auto 96px;gap:8px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}
+.rp .sub small{color:var(--mute);font-size:13px}
+.rp .sub b{text-align:right;white-space:nowrap}
+.rp .grand{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;padding:10px 0 4px;font-size:17px;border-bottom:2px solid var(--ink)}
 .rp .grand b{font:800 24px/1 "Sofia Sans Condensed",sans-serif}
 .setup{margin-top:18px}
 .setup h2{font-size:22px;margin:0 0 6px}
@@ -131,9 +134,11 @@ li small{color:var(--mute)}li b{white-space:nowrap}
     <select id="rCat" aria-label="報帳類別"></select>
     <div class="rng"><input type="date" id="rFrom" aria-label="開始日"><span>到</span><input type="date" id="rTo" aria-label="結束日"></div>
     <div class="wk"><button id="rThis">本週</button><button id="rPrev">上週</button></div>
+    <div class="lbl">小計</div>
     <div id="rSum"></div>
-    <ul id="rList"></ul>
     <div class="grand"><span>合計</span><b id="rTotal">$0</b></div>
+    <div class="lbl" id="rListLbl">明細</div>
+    <ul id="rList"></ul>
     <button class="sec" id="rCopy">複製明細</button>
   </section>
 
@@ -338,6 +343,9 @@ const ymd=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
 const normD=v=>{const m=String(v||'').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);return m?`${m[1]}-${p2(m[2])}-${p2(m[3])}`:''};
 const md=s=>{const d=new Date(s+'T00:00');return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`};
 function setWeek(off){const d=new Date();const mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-((d.getDay()+6)%7)+off*7);const fri=new Date(mon);fri.setDate(mon.getDate()+4);$('rFrom').value=ymd(mon);$('rTo').value=ymd(fri);renderReport()}
+// 小計時合併的細項
+const MERGE={'租車':'租車、油錢','油錢':'租車、油錢'};
+const gkey=x=>MERGE[x.sub]||x.sub;
 let rCat='';try{rCat=localStorage.getItem('ledger.rcat')||''}catch(e){}
 function reportRows(){
   const f=$('rFrom').value,t=$('rTo').value;
@@ -351,20 +359,22 @@ function renderReport(){
   $('rCat').innerHTML=cs.map(c=>`<option ${c.name===rCat?'selected':''}>${esc(c.name)}</option>`).join('');
   if(!$('rFrom').value){setWeek(new Date().getDay()===1?-1:0);return}
   const list=reportRows(),by={};
-  list.forEach(x=>{by[x.sub]=(by[x.sub]||0)+x.amt});
+  list.forEach(x=>{by[gkey(x)]=(by[gkey(x)]||0)+x.amt});
   const tot=list.reduce((s,x)=>s+x.amt,0);
-  $('rSum').innerHTML=Object.keys(by).length?Object.entries(by).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><span><i style="width:${Math.max(3,v/tot*100).toFixed(1)}%"></i></span><span>$${fmt(v)}</span></div>`).join(''):'<p class="empty">這段期間沒有紀錄。</p>';
+  const cnt={};list.forEach(x=>{cnt[gkey(x)]=(cnt[gkey(x)]||0)+1});
+  $('rSum').innerHTML=Object.keys(by).length?Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="sub"><span>${esc(k)}</span><small>${cnt[k]} 筆</small><b>$${fmt(v)}</b></div>`).join(''):'<p class="empty">這段期間沒有紀錄。</p>';
+  $('rListLbl').hidden=!list.length;
   $('rList').innerHTML=list.map(x=>`<li><small>${esc(md(x.d))}</small><span>${esc(x.sub)}${x.note?'<br><small>'+esc(x.note)+'</small>':''}</span><b>$${fmt(x.amt)}</b></li>`).join('');
   $('rTotal').textContent='$'+fmt(tot);
   $('rCopy').hidden=!list.length;
 }
 async function copyReport(){
   const list=reportRows();if(!list.length)return;
-  const by={};list.forEach(x=>{by[x.sub]=(by[x.sub]||0)+x.amt});
+  const by={};list.forEach(x=>{by[gkey(x)]=(by[gkey(x)]||0)+x.amt});
   const tot=list.reduce((s,x)=>s+x.amt,0);
   const txt=[`${rCat} ${md($('rFrom').value)}–${md($('rTo').value)}`,'',
     ...list.map(x=>`${md(x.d)} ${x.sub} ${fmt(x.amt)}${x.note?'（'+x.note+'）':''}`),'',
-    '小計',...Object.entries(by).map(([k,v])=>`${k} ${fmt(v)}`),'',`合計 NT$${fmt(tot)}`].join('\n');
+    '小計',...Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${fmt(v)}`),'',`合計 NT$${fmt(tot)}`].join('\n');
   let ok=false;
   try{await navigator.clipboard.writeText(txt);ok=true}catch(e){
     const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
