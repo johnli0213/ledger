@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>家庭記帳</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ff4a1c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="記帳">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&family=Sofia+Sans+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#111111,#f3ece8);--mute:light-dark(#6b6b6b,#a89c96);--line:light-dark(#e4e4e4,#2e2421);--soft:light-dark(#f4f4f3,#1e1714);--acc:#ff4a1c;--warn:light-dark(#b42318,#ff8a6b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.wrap{max-width:560px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 10px;border-bottom:1px solid var(--line)}
+.top .m{font-size:13px;color:var(--mute)}.top .m b{display:block;font:800 26px/1.1 "Sofia Sans Condensed",sans-serif;color:var(--ink)}
+.top .r{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute)}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ico{width:44px;height:44px;border:1px solid var(--line);border-radius:12px;background:none;font-size:20px}
+.drow{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:14px;color:var(--mute)}
+.amt{display:flex;align-items:baseline;gap:8px;padding:4px 0 2px;border-bottom:3px solid var(--ink);cursor:text}
+.amt small{font:700 26px/1 "Sofia Sans Condensed",sans-serif;color:var(--mute);white-space:nowrap}
+.amt input{flex:1;width:100%;border:0;background:none;color:var(--ink);font:800 clamp(56px,17vw,96px)/1.05 "Sofia Sans Condensed",sans-serif;padding:0;outline:none}
+.amt input::placeholder{color:var(--line)}
+input[type=date],.note,.fx input,.setup input{font:inherit;font-size:16px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
+.groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--ink);border-radius:12px;overflow:hidden;margin:10px 0 12px}
+.groups button{border:0;background:none;min-height:44px;font-size:14px;white-space:nowrap;border-left:1px solid var(--ink)}
+.groups button:first-child{border-left:0}
+.groups button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cats button{min-height:56px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:17px;font-weight:600}
+.cats button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.lbl{font-size:13px;color:var(--mute);margin:12px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;font-size:15px}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.note{width:100%;margin-top:12px}
+.save{width:100%;min-height:58px;margin-top:10px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-size:18px;font-weight:600;transition:transform .12s}
+.save:disabled{background:var(--line);color:var(--mute)}
+.save:active:not(:disabled){transform:scale(.98)}
+.msg{min-height:24px;margin-top:10px;font-size:15px}
+.msg.err{color:var(--warn)}
+.msg button{border:0;background:none;color:var(--acc);font-weight:600;padding:8px 4px;margin-left:6px;text-decoration:underline}
+.fx{margin-top:16px;border-top:2px solid var(--ink);padding-top:10px}
+.fx h3{margin:0 0 4px;font-size:17px}.fx p{margin:0 0 8px;font-size:14px;color:var(--mute)}
+.fx label{display:grid;grid-template-columns:28px minmax(0,1fr) 110px;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.fx input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+.fx input[type=text]{width:100%;text-align:right}
+.fx .sec{width:100%;min-height:48px;margin-top:10px;border:1px solid var(--ink);border-radius:12px;background:none;font-weight:600}
+.sum{margin-top:28px;border-top:2px solid var(--ink);padding-top:12px}
+.sum h2{font-size:15px;margin:14px 0 8px}
+.tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tot div{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.tot b{display:block;font:800 24px/1.1 "Sofia Sans Condensed",sans-serif;color:var(--ink);white-space:nowrap}
+.bar{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;gap:8px;align-items:center;font-size:14px;padding:4px 0}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--acc)}
+.bar span:last-child{text-align:right;white-space:nowrap}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+li small{color:var(--mute)}li b{white-space:nowrap}
+.empty{color:var(--mute);font-size:14px}
+.setup{margin-top:18px}
+.setup h2{font-size:22px;margin:0 0 6px}
+.setup p{font-size:14px;color:var(--mute);margin:0 0 14px}
+.setup label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
+.setup input{width:100%}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.save{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="m"><span id="mLabel">本月支出</span><b id="mTotal">—</b></div>
+    <div class="r"><span id="status">連線中…</span><button class="ico" id="refresh" aria-label="重新同步">↻</button><button class="ico" id="gear" aria-label="連線設定">⚙</button></div>
+  </header>
+
+  <section class="setup" id="setup" hidden>
+    <h2>連線設定</h2>
+    <p>第一次使用要填一次，之後這支手機會記住。</p>
+    <label for="sUrl">後台網址（Apps Script 部署後拿到的 /exec 網址）</label>
+    <input id="sUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+    <label for="sKey">密碼</label>
+    <input id="sKey" type="password" autocomplete="current-password">
+    <button class="save" id="sGo">連線</button>
+    <div class="msg" id="sMsg" role="status" aria-live="polite"></div>
+  </section>
+
+  <main id="app">
+  <div class="drow"><span>點下面的數字輸入金額</span><input type="date" id="date" aria-label="日期"></div>
+  <label class="amt"><small>NT$</small><input id="amount" inputmode="numeric" pattern="[0-9]*" placeholder="0" autocomplete="off" enterkeyhint="done" aria-label="金額"></label>
+
+  <nav class="groups" id="groups" aria-label="群組"></nav>
+  <div class="cats" id="cats"></div>
+  <div id="subWrap" hidden><div class="lbl">細項（選填）</div><div class="chips" id="subs"></div></div>
+  <div class="lbl">標籤（選填）</div><div class="chips" id="tags"></div>
+  <input class="note" id="note" placeholder="備註（選填）" autocomplete="off">
+
+  <button class="save" id="save" disabled>輸入金額</button>
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+  <section class="fx" id="fixed" hidden>
+    <h3>帶入本月固定帳單</h3>
+    <p>金額預設取自「設定」分頁，可以直接改。已經記過的不會再出現。</p>
+    <div id="fxList"></div>
+    <button class="sec" id="fxGo">帶入勾選的帳單</button>
+  </section>
+
+  <section class="sum">
+    <div class="tot" id="tot"></div>
+    <h2>本月日常支出（依類別）</h2><div id="bars"></div>
+    <h2>本月最近幾筆</h2><ul id="recent"></ul>
+  </section>
+  </main>
+</div>
+
+<script>
+{
+const GROUPS=['日常','固定','年度','不算支出'];
+const DEF=[['日常','餐飲','外食、咖啡、外送、聚餐、全聯、Costco、食材'],['日常','日用','生活用品、剪髮、家電家具'],['日常','交通','加油、停車、ETC、悠遊卡、火車高鐵、Uber計程車、洗車、罰單'],['日常','育兒','奶粉、尿布、學費、玩具、衣服'],['日常','醫療','看診、藥物'],['日常','學習','課程、書、健身、吉他'],['日常','娛樂','旅行、露營活動、露營用品、電影'],['日常','購物','衣物、3C、網購'],['日常','人情','送禮請客、婚喪紅包、孝親、捐款'],['固定','居住','房貸、管理費、水電瓦斯、網路'],['固定','通訊訂閱','手機、電話、Netflix'],['固定','車位','車位'],['固定','健保勞健保','健保、勞健保'],['年度','稅費','房屋稅、地價稅、燃料費、養管費'],['年度','年繳保險','強制險、車險、火險'],['年度','汽機車保養','保養維修、輪胎'],['不算支出','理財投資','定期定額、其他投資'],['不算支出','提前還房貸','提前還房貸'],['不算支出','借出代墊','借出、代墊、還款'],['不算支出','餐廳經營','食材、設備、其他']];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const p2=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`};
+const nowStr=()=>{const d=new Date();return `${today()} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const num=s=>Number(String(s??'').replace(/[^\d.-]/g,''))||0;
+const fmt=n=>Math.round(n).toLocaleString('zh-TW');
+const split=s=>String(s||'').split(/[、,，]/).map(x=>x.trim()).filter(Boolean);
+
+// ---- 連線設定：網址與密碼只存在這支手機 ----
+const conf={url:'',key:''};
+try{conf.url=localStorage.getItem('ledger.url')||'';conf.key=localStorage.getItem('ledger.key')||''}catch(e){}
+const okUrl=u=>/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u);
+
+async function api(fn,...args){
+  let r;
+  try{
+    const res=await fetch(conf.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:conf.key,fn,args}),redirect:'follow'});
+    r=await res.json();
+  }catch(e){throw {code:'net'}}
+  if(!r||!r.ok){if(r&&r.auth)throw {code:'auth'};throw {code:'gs',message:(r&&r.error)||''}}
+  return r.result;
+}
+
+let ready=false, cfg=parseCfg(null), rows=[], last=null, busy=false;
+const st={g:'日常',cat:null,sub:'',tag:'',amt:''};
+try{st.g=localStorage.getItem('ledger.g')||'日常'}catch(e){}
+if(!GROUPS.includes(st.g))st.g='日常';
+$('date').value=today();
+
+function parseCfg(v){
+  const ok=Array.isArray(v)&&v.some(r=>r&&r[0]&&r[1]);
+  const src=ok?v:DEF.map(r=>[...r]);
+  const cats=src.filter(r=>r&&r[0]&&r[1]).map(r=>({g:String(r[0]).trim(),name:String(r[1]).trim(),subs:split(r[2])}));
+  const tags=ok?v.map(r=>r&&r[4]).filter(Boolean).map(String):[];
+  const fixed=ok?v.filter(r=>r&&r[6]&&r[7]).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),amt:num(r[10])})):[];
+  return {cats,tags,fixed};
+}
+function errText(e){
+  const c=e&&e.code;
+  return ({net:'連不上記帳後台，檢查網路後按 ↻。',
+    auth:'密碼不對，請重新輸入。',
+    gs:'寫入試算表失敗：'+((e&&e.message)||'')})[c]||('發生錯誤：'+((e&&e.message)||c||'未知'));
+}
+const ambiguous=e=>(e&&e.code)==='net';
+function show(t,err,undo){const m=$('msg');m.className='msg'+(err?' err':'');m.textContent=t;if(undo&&last&&last.row){const b=document.createElement('button');b.textContent='刪除這筆';b.onclick=doUndo;m.appendChild(b)}}
+const setStatus=t=>{$('status').textContent=t};
+
+function openSetup(note){
+  ready=false;
+  $('setup').hidden=false;$('app').hidden=true;
+  $('sUrl').value=conf.url;$('sKey').value='';
+  const m=$('sMsg');m.className='msg'+(note?' err':'');m.textContent=note||'';
+  setStatus('未連線');
+}
+function closeSetup(){$('setup').hidden=true;$('app').hidden=false}
+function handleErr(e){if(e&&e.code==='auth'){conf.key='';try{localStorage.removeItem('ledger.key')}catch(x){}openSetup(errText(e));return true}return false}
+
+function render(){
+  $('groups').innerHTML=GROUPS.map(g=>`<button data-g="${esc(g)}" aria-pressed="${g===st.g}">${esc(g)}</button>`).join('');
+  const cs=cfg.cats.filter(c=>c.g===st.g);
+  $('cats').innerHTML=cs.map(c=>`<button data-c="${esc(c.name)}" aria-pressed="${c.name===st.cat}">${esc(c.name)}</button>`).join('')||'<p class="empty">這個群組在「設定」裡沒有類別。</p>';
+  const cur=cs.find(c=>c.name===st.cat);
+  $('subWrap').hidden=!(cur&&cur.subs.length>1);
+  $('subs').innerHTML=cur?cur.subs.map(s=>`<button data-s="${esc(s)}" aria-pressed="${s===st.sub}">${esc(s)}</button>`).join(''):'';
+  $('tags').innerHTML=cfg.tags.map(t=>`<button data-t="${esc(t)}" aria-pressed="${t===st.tag}">${esc(t)}</button>`).join('');
+  renderAmt();renderFixed();
+}
+function renderAmt(){
+  const a=Number(st.amt||0);
+  const b=$('save');
+  b.disabled=busy||!a||!st.cat||!ready;
+  b.textContent=busy?'寫入中…':!ready?'連線中…':!a?'輸入金額':!st.cat?'選一個類別':`記一筆　${st.cat}${st.sub?'・'+st.sub:''}　$${fmt(a)}`;
+}
+const curMonth=()=>($('date').value||today()).slice(0,7);
+const rowMonth=r=>(r[8]||String(r[0]||'').replace(/\//g,'-').slice(0,7));
+function renderFixed(){
+  const box=$('fixed');box.hidden=st.g!=='固定'||!cfg.fixed.length;
+  if(box.hidden)return;
+  const m=curMonth();
+  const todo=cfg.fixed.filter(f=>!rows.some(r=>rowMonth(r)===m&&r[2]==='固定'&&r[6]===f.item));
+  $('fxList').innerHTML=todo.length?todo.map((f,i)=>`<label><input type="checkbox" data-i="${i}" ${f.amt?'checked':''}><span>${esc(f.item)}<br><small style="color:var(--mute)">${esc(f.cat)}${f.tag?'・'+esc(f.tag):''}</small></span><input type="text" inputmode="numeric" data-a="${i}" value="${f.amt||''}" placeholder="金額"></label>`).join(''):`<p class="empty">${esc(m)} 的固定帳單都記好了。</p>`;
+  $('fxGo').hidden=!todo.length;
+  $('fxGo').dataset.items=JSON.stringify(todo);
+}
+function renderSum(){
+  const m=today().slice(0,7), mr=rows.filter(r=>rowMonth(r)===m);
+  const by=g=>mr.filter(r=>r[2]===g).reduce((s,r)=>s+num(r[1]),0);
+  const d=by('日常'),f=by('固定'),y=by('年度'),x=by('不算支出');
+  $('mLabel').textContent=`${Number(m.slice(5))} 月支出`;
+  $('mTotal').textContent='$'+fmt(d+f);
+  $('tot').innerHTML=[['日常',d],['固定',f],['年度（實繳）',y],['不算支出',x]].map(([k,v])=>`<div>${esc(k)}<b>$${fmt(v)}</b></div>`).join('');
+  const cats={};mr.filter(r=>r[2]==='日常').forEach(r=>{cats[r[3]]=(cats[r[3]]||0)+num(r[1])});
+  const list=Object.entries(cats).sort((a,b)=>b[1]-a[1]),mx=list.length?list[0][1]:1;
+  $('bars').innerHTML=list.length?list.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><span><i style="width:${Math.max(3,v/mx*100).toFixed(1)}%"></i></span><span>$${fmt(v)}</span></div>`).join(''):'<p class="empty">這個月還沒有日常支出。</p>';
+  const rec=mr.slice(-8).reverse();
+  $('recent').innerHTML=rec.length?rec.map(r=>`<li><small>${esc(String(r[0]).slice(5))}</small><span>${esc(r[3])}${r[4]?'・'+esc(r[4]):''}${r[5]?' <small>'+esc(r[5])+'</small>':''}${r[6]?'<br><small>'+esc(r[6])+'</small>':''}</span><b>$${fmt(num(r[1]))}</b></li>`).join(''):'<li class="empty"><span></span><span>還沒有紀錄</span><span></span></li>';
+}
+
+async function load(){
+  if(!ready)return;
+  setStatus('同步中…');
+  try{
+    const gd=await api('getData');
+    cfg=parseCfg(gd.cfg);
+    rows=(gd.rows||[]).filter(r=>r&&r[0]);
+    const d=new Date();setStatus(`已同步 ${p2(d.getHours())}:${p2(d.getMinutes())}`);
+  }catch(e){if(handleErr(e))return;setStatus('未同步');show(errText(e),true)}
+  if(st.cat&&!cfg.cats.some(c=>c.g===st.g&&c.name===st.cat))st.cat=null;
+  render();renderSum();
+}
+async function append(list){
+  const r=await api('addRows',list);
+  list.forEach(x=>rows.push([...x,String(x[0]).slice(0,7)]));
+  return r;
+}
+async function save(){
+  const a=Number(st.amt);if(!a||!st.cat||busy||!ready)return;
+  busy=true;renderAmt();
+  const row=[$('date').value||today(),a,st.g,st.cat,st.sub,st.tag,$('note').value.trim(),nowStr()];
+  try{
+    const r=await append([row]);
+    last={row:r,data:row};
+    st.amt='';st.sub='';$('note').value='';$('amount').value='';
+    show(`已記 ${row[3]}${row[4]?'・'+row[4]:''} $${fmt(a)}`,false,true);
+    renderSum();
+  }catch(e){
+    if(!handleErr(e))show(errText(e)+(ambiguous(e)?' 這筆可能已經寫入，按 ↻ 看最近幾筆再決定要不要重送。':''),true);
+  }finally{busy=false;if(ready)render()}
+}
+async function doUndo(){
+  if(!last||!last.row||busy)return;
+  busy=true;show('刪除中…');
+  try{
+    const ok=await api('deleteRowSafe',last.row,last.data[7],last.data[1]);
+    if(!ok)show('那一列已經變動，請直接到試算表修改。',true);
+    else{const i=rows.findIndex(r=>r[7]===last.data[7]&&num(r[1])===last.data[1]);if(i>-1)rows.splice(i,1);show('已刪除。');renderSum();renderFixed()}
+  }catch(e){if(!handleErr(e))show(errText(e),true)}
+  finally{last=null;busy=false;renderAmt()}
+}
+async function addFixed(){
+  if(busy||!ready)return;
+  const todo=JSON.parse($('fxGo').dataset.items||'[]'),d=$('date').value||today(),now=nowStr();
+  const list=[];
+  document.querySelectorAll('#fxList input[type=checkbox]').forEach(cb=>{
+    if(!cb.checked)return;const i=cb.dataset.i,f=todo[i],a=num(document.querySelector(`#fxList input[data-a="${i}"]`).value);
+    if(f&&a)list.push([d,a,'固定',f.cat,f.sub,f.tag,f.item,now]);
+  });
+  if(!list.length){show('勾選的帳單需要填金額。',true);return}
+  busy=true;$('fxGo').disabled=true;
+  try{await append(list);last=null;show(`已帶入 ${list.length} 筆固定帳單，共 $${fmt(list.reduce((s,r)=>s+r[1],0))}`);renderSum()}
+  catch(e){if(!handleErr(e))show(errText(e)+(ambiguous(e)?' 可能已經寫入，按 ↻ 確認後再決定。':''),true)}
+  finally{busy=false;$('fxGo').disabled=false;renderFixed();renderAmt()}
+}
+async function connect(){
+  const u=$('sUrl').value.trim(), k=$('sKey').value, m=$('sMsg');
+  if(!okUrl(u)){m.className='msg err';m.textContent='網址格式不對，應該是 https://script.google.com/macros/s/…/exec';return}
+  if(!k){m.className='msg err';m.textContent='請輸入密碼。';return}
+  conf.url=u;conf.key=k;
+  $('sGo').disabled=true;m.className='msg';m.textContent='連線中…';
+  try{
+    await api('getData');
+    try{localStorage.setItem('ledger.url',u);localStorage.setItem('ledger.key',k)}catch(e){}
+    closeSetup();ready=true;await load();
+  }catch(e){m.className='msg err';m.textContent=errText(e)}
+  finally{$('sGo').disabled=false}
+}
+
+$('groups').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.g=b.dataset.g;st.cat=null;st.sub='';try{localStorage.setItem('ledger.g',st.g)}catch(x){}render()});
+$('cats').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.cat=b.dataset.c;st.sub='';render()});
+$('subs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.sub=st.sub===b.dataset.s?'':b.dataset.s;render()});
+$('tags').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st.tag=st.tag===b.dataset.t?'':b.dataset.t;render()});
+$('amount').addEventListener('input',e=>{const v=e.target.value.replace(/\D/g,'').replace(/^0+/,'').slice(0,8);if(e.target.value!==v)e.target.value=v;st.amt=v;renderAmt()});
+$('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();if(st.cat)save()}});
+$('save').addEventListener('click',save);
+$('fxGo').addEventListener('click',addFixed);
+$('refresh').addEventListener('click',()=>{if(ready)load()});
+$('gear').addEventListener('click',()=>openSetup(''));
+$('sGo').addEventListener('click',connect);
+$('sKey').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
+$('date').addEventListener('change',renderFixed);
+
+render();renderSum();
+if(okUrl(conf.url)&&conf.key){ready=true;renderAmt();load()}else openSetup('');
+}
+</script>
+</body>
+</html>
