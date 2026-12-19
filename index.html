@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>家庭記帳</title>
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#ff4a1c">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#120d0b" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="記帳">
@@ -68,6 +69,16 @@ ul{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
 li small{color:var(--mute)}li b{white-space:nowrap}
 .empty{color:var(--mute);font-size:14px}
+.rp{margin-top:16px;border-top:2px solid var(--ink);padding-top:10px}
+.rp h3{margin:0 0 4px;font-size:17px}
+.rp .rng{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;margin:8px 0}
+.rp .rng input{width:100%}
+.rp select{width:100%;font:inherit;font-size:16px;color:inherit;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
+.rp .wk{display:flex;gap:6px;margin-bottom:8px}
+.rp .wk button{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:none;font-size:15px}
+.rp .sec{width:100%;min-height:48px;margin-top:10px;border:1px solid var(--ink);border-radius:12px;background:none;font-weight:600}
+.rp .grand{display:flex;justify-content:space-between;font-weight:600;padding:10px 0 0;font-size:17px}
+.rp .grand b{font:800 24px/1 "Sofia Sans Condensed",sans-serif}
 .setup{margin-top:18px}
 .setup h2{font-size:22px;margin:0 0 6px}
 .setup p{font-size:14px;color:var(--mute);margin:0 0 14px}
@@ -113,6 +124,17 @@ li small{color:var(--mute)}li b{white-space:nowrap}
     <p>金額預設取自「設定」分頁，可以直接改。已經記過的不會再出現。</p>
     <div id="fxList"></div>
     <button class="sec" id="fxGo">帶入勾選的帳單</button>
+  </section>
+
+  <section class="rp" id="report" hidden>
+    <h3>代墊報帳</h3>
+    <select id="rCat" aria-label="報帳類別"></select>
+    <div class="rng"><input type="date" id="rFrom" aria-label="開始日"><span>到</span><input type="date" id="rTo" aria-label="結束日"></div>
+    <div class="wk"><button id="rThis">本週</button><button id="rPrev">上週</button></div>
+    <div id="rSum"></div>
+    <ul id="rList"></ul>
+    <div class="grand"><span>合計</span><b id="rTotal">$0</b></div>
+    <button class="sec" id="rCopy">複製明細</button>
   </section>
 
   <section class="sum">
@@ -193,7 +215,7 @@ function render(){
   $('subWrap').hidden=!(cur&&cur.subs.length>1);
   $('subs').innerHTML=cur?cur.subs.map(s=>`<button data-s="${esc(s)}" aria-pressed="${s===st.sub}">${esc(s)}</button>`).join(''):'';
   $('tags').innerHTML=cfg.tags.map(t=>`<button data-t="${esc(t)}" aria-pressed="${t===st.tag}">${esc(t)}</button>`).join('');
-  renderAmt();renderFixed();
+  renderAmt();renderFixed();renderReport();
 }
 function renderAmt(){
   const a=Number(st.amt||0);
@@ -213,6 +235,7 @@ function renderFixed(){
   $('fxGo').dataset.items=JSON.stringify(todo);
 }
 function renderSum(){
+  if(typeof renderReport==='function')try{renderReport()}catch(e){}
   const m=today().slice(0,7), mr=rows.filter(r=>rowMonth(r)===m);
   const by=g=>mr.filter(r=>r[2]===g).reduce((s,r)=>s+num(r[1]),0);
   const d=by('日常'),f=by('固定'),y=by('年度'),x=by('不算支出');
@@ -308,6 +331,54 @@ $('gear').addEventListener('click',()=>openSetup(''));
 $('sGo').addEventListener('click',connect);
 $('sKey').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
 $('date').addEventListener('change',renderFixed);
+
+// ---- 代墊報帳：選一段日期，按細項加總並複製明細 ----
+const WD='日一二三四五六';
+const ymd=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const normD=v=>{const m=String(v||'').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);return m?`${m[1]}-${p2(m[2])}-${p2(m[3])}`:''};
+const md=s=>{const d=new Date(s+'T00:00');return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`};
+function setWeek(off){const d=new Date();const mon=new Date(d.getFullYear(),d.getMonth(),d.getDate()-((d.getDay()+6)%7)+off*7);const fri=new Date(mon);fri.setDate(mon.getDate()+4);$('rFrom').value=ymd(mon);$('rTo').value=ymd(fri);renderReport()}
+let rCat='';try{rCat=localStorage.getItem('ledger.rcat')||''}catch(e){}
+function reportRows(){
+  const f=$('rFrom').value,t=$('rTo').value;
+  return rows.filter(r=>r[2]==='不算支出'&&r[3]===rCat).map(r=>({d:normD(r[0]),sub:r[4]||'其他',amt:num(r[1]),note:r[6]||''})).filter(x=>x.d&&x.d>=f&&x.d<=t).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+}
+function renderReport(){
+  const box=$('report');box.hidden=st.g!=='不算支出';
+  if(box.hidden)return;
+  const cs=cfg.cats.filter(c=>c.g==='不算支出');
+  if(!cs.some(c=>c.name===rCat))rCat=(cs.find(c=>c.subs.includes('住宿'))||cs[0]||{name:''}).name;
+  $('rCat').innerHTML=cs.map(c=>`<option ${c.name===rCat?'selected':''}>${esc(c.name)}</option>`).join('');
+  if(!$('rFrom').value){setWeek(new Date().getDay()===1?-1:0);return}
+  const list=reportRows(),by={};
+  list.forEach(x=>{by[x.sub]=(by[x.sub]||0)+x.amt});
+  const tot=list.reduce((s,x)=>s+x.amt,0);
+  $('rSum').innerHTML=Object.keys(by).length?Object.entries(by).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><span><i style="width:${Math.max(3,v/tot*100).toFixed(1)}%"></i></span><span>$${fmt(v)}</span></div>`).join(''):'<p class="empty">這段期間沒有紀錄。</p>';
+  $('rList').innerHTML=list.map(x=>`<li><small>${esc(md(x.d))}</small><span>${esc(x.sub)}${x.note?'<br><small>'+esc(x.note)+'</small>':''}</span><b>$${fmt(x.amt)}</b></li>`).join('');
+  $('rTotal').textContent='$'+fmt(tot);
+  $('rCopy').hidden=!list.length;
+}
+async function copyReport(){
+  const list=reportRows();if(!list.length)return;
+  const by={};list.forEach(x=>{by[x.sub]=(by[x.sub]||0)+x.amt});
+  const tot=list.reduce((s,x)=>s+x.amt,0);
+  const txt=[`${rCat} ${md($('rFrom').value)}–${md($('rTo').value)}`,'',
+    ...list.map(x=>`${md(x.d)} ${x.sub} ${fmt(x.amt)}${x.note?'（'+x.note+'）':''}`),'',
+    '小計',...Object.entries(by).map(([k,v])=>`${k} ${fmt(v)}`),'',`合計 NT$${fmt(tot)}`].join('\n');
+  let ok=false;
+  try{await navigator.clipboard.writeText(txt);ok=true}catch(e){
+    const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();
+    try{ok=document.execCommand('copy')}catch(x){}ta.remove();
+  }
+  $('rCopy').textContent=ok?'已複製':'複製失敗，請長按選取';
+  setTimeout(()=>{$('rCopy').textContent='複製明細'},2000);
+}
+$('rCat').addEventListener('change',e=>{rCat=e.target.value;try{localStorage.setItem('ledger.rcat',rCat)}catch(x){}renderReport()});
+$('rFrom').addEventListener('change',renderReport);
+$('rTo').addEventListener('change',renderReport);
+$('rThis').addEventListener('click',()=>setWeek(0));
+$('rPrev').addEventListener('click',()=>setWeek(-1));
+$('rCopy').addEventListener('click',copyReport);
 
 render();renderSum();
 if(okUrl(conf.url)&&conf.key){ready=true;renderAmt();load()}else openSetup('');
