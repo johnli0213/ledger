@@ -124,7 +124,7 @@ li small{color:var(--mute)}li b{white-space:nowrap}
 
   <section class="fx" id="fixed" hidden>
     <h3>帶入本月固定帳單</h3>
-    <p>金額預設取自「設定」分頁，可以直接改。已經記過的不會再出現。</p>
+    <p>繳了哪筆就勾哪筆，金額可以直接改。已設定扣款日的會自動記帳，不會出現在這裡。</p>
     <div id="fxList"></div>
     <button class="sec" id="fxGo">帶入勾選的帳單</button>
   </section>
@@ -189,7 +189,9 @@ function parseCfg(v){
   const src=ok?v:DEF.map(r=>[...r]);
   const cats=src.filter(r=>r&&r[0]&&r[1]).map(r=>({g:String(r[0]).trim(),name:String(r[1]).trim(),subs:split(r[2])}));
   const tags=ok?v.map(r=>r&&r[4]).filter(Boolean).map(String):[];
-  const fixed=ok?v.filter(r=>r&&r[6]&&r[7]).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),amt:num(r[10])})):[];
+  const rate=ok?num(v[0]&&v[0][17]):0, fee=ok?(Number(v[0]&&v[0][18])||0):0;
+  const toTwd=x=>{const m=String(x||'').trim().match(/^US\$\s*([\d,.]+)/i);return m?(rate?Math.round(num(m[1])*rate*(1+fee)):0):num(x)};
+  const fixed=ok?v.filter(r=>r&&r[6]&&r[7]&&!/\d/.test(String(r[11]||''))).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),amt:toTwd(r[10])})):[];
   return {cats,tags,fixed};
 }
 function errText(e){
@@ -234,8 +236,8 @@ function renderFixed(){
   const box=$('fixed');box.hidden=st.g!=='固定'||!cfg.fixed.length;
   if(box.hidden)return;
   const m=curMonth();
-  const todo=cfg.fixed.filter(f=>!rows.some(r=>rowMonth(r)===m&&r[2]==='固定'&&r[6]===f.item));
-  $('fxList').innerHTML=todo.length?todo.map((f,i)=>`<label><input type="checkbox" data-i="${i}" ${f.amt?'checked':''}><span>${esc(f.item)}<br><small style="color:var(--mute)">${esc(f.cat)}${f.tag?'・'+esc(f.tag):''}</small></span><input type="text" inputmode="numeric" data-a="${i}" value="${f.amt||''}" placeholder="金額"></label>`).join(''):`<p class="empty">${esc(m)} 的固定帳單都記好了。</p>`;
+  const todo=cfg.fixed.filter(f=>!rows.some(r=>rowMonth(r)===m&&r[2]==='固定'&&(r[6]===f.item||String(r[6]).startsWith(f.item+'（'))));
+  $('fxList').innerHTML=todo.length?todo.map((f,i)=>`<label><input type="checkbox" data-i="${i}"><span>${esc(f.item)}<br><small style="color:var(--mute)">${esc(f.cat)}${f.tag?'・'+esc(f.tag):''}</small></span><input type="text" inputmode="numeric" data-a="${i}" value="${f.amt||''}" placeholder="金額"></label>`).join(''):`<p class="empty">${esc(m)} 的固定帳單都記好了。</p>`;
   $('fxGo').hidden=!todo.length;
   $('fxGo').dataset.items=JSON.stringify(todo);
 }
