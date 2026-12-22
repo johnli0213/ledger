@@ -82,6 +82,10 @@ li small{color:var(--mute)}li b{white-space:nowrap}
 .rp .sub b{text-align:right;white-space:nowrap}
 .rp .grand{display:flex;justify-content:space-between;align-items:baseline;font-weight:600;padding:10px 0 4px;font-size:17px;border-bottom:2px solid var(--ink)}
 .rp .grand b{font:800 24px/1 "Sofia Sans Condensed",sans-serif}
+.duebar{display:block;width:100%;min-height:44px;margin-top:12px;padding:8px 12px;border:1px solid var(--acc);border-radius:12px;background:none;text-align:left;font-size:15px}
+.fx label.du{grid-template-columns:28px minmax(0,1fr) 150px}
+.fx .du input[type=text],.fx .du input[type=date]{width:100%}
+.fx .du .in{display:grid;gap:6px}
 .setup{margin-top:18px}
 .setup h2{font-size:22px;margin:0 0 6px}
 .setup p{font-size:14px;color:var(--mute);margin:0 0 14px}
@@ -113,6 +117,7 @@ li small{color:var(--mute)}li b{white-space:nowrap}
   <div class="drow"><span>點下面的數字輸入金額</span><input type="date" id="date" aria-label="日期"></div>
   <label class="amt"><small>NT$</small><input id="amount" inputmode="numeric" pattern="[0-9]*" placeholder="0" autocomplete="off" enterkeyhint="done" aria-label="金額"></label>
 
+  <button class="duebar" id="dueBar" hidden></button>
   <nav class="groups" id="groups" aria-label="群組"></nav>
   <div class="cats" id="cats"></div>
   <div id="subWrap" hidden><div class="lbl">細項（選填）</div><div class="chips" id="subs"></div></div>
@@ -121,6 +126,13 @@ li small{color:var(--mute)}li b{white-space:nowrap}
 
   <button class="save" id="save" disabled>輸入金額</button>
   <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+  <section class="fx" id="due" hidden>
+    <h3>待繳清單</h3>
+    <p>繳完再勾選，填上實際金額和繳費日。沒繳的會一直留在這裡。</p>
+    <div id="dueList"></div>
+    <button class="sec" id="dueGo">記錄已繳的項目</button>
+  </section>
 
   <section class="fx" id="fixed" hidden>
     <h3>帶入本月固定帳單</h3>
@@ -192,7 +204,9 @@ function parseCfg(v){
   const rate=ok?num(v[0]&&v[0][17]):0, fee=ok?(Number(v[0]&&v[0][18])||0):0;
   const toTwd=x=>{const m=String(x||'').trim().match(/^US\$\s*([\d,.]+)/i);return m?(rate?Math.round(num(m[1])*rate*(1+fee)):0):num(x)};
   const fixed=ok?v.filter(r=>r&&r[6]&&r[7]&&!/\d/.test(String(r[11]||''))).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),amt:toTwd(r[10])})):[];
-  return {cats,tags,fixed};
+  // 年度大項：繳費月份只寫「5月」的由使用者自己勾選；寫到幾號的由後台自動記
+  const annual=ok?v.filter(r=>r&&r[12]&&r[13]).map(r=>{const m=String(r[15]||'').replace(/\s/g,'').match(/^(\d{1,2})月(?:份)?$/);return m&&+m[1]>=1&&+m[1]<=12?{item:String(r[12]).trim(),cat:String(r[13]).trim(),amt:toTwd(r[14]),mo:+m[1]}:null}).filter(Boolean):[];
+  return {cats,tags,fixed,annual};
 }
 function errText(e){
   const c=e&&e.code;
@@ -232,7 +246,43 @@ function renderAmt(){
 }
 const curMonth=()=>($('date').value||today()).slice(0,7);
 const rowMonth=r=>(r[8]||String(r[0]||'').replace(/\//g,'-').slice(0,7));
+// 待繳：最近一次該繳的月份已到，而且從那之前兩個月起都沒有紀錄。開始記帳以前的不列。
+function dueItems(){
+  const [y,m]=today().split('-').map(Number),now=y*12+m-1;
+  const idx=s=>{const a=String(s).split('-').map(Number);return a[0]*12+a[1]-1};
+  const ms=rows.map(rowMonth).filter(x=>/^\d{4}-\d{2}$/.test(x)).map(idx);
+  const start=ms.length?Math.min(now,...ms):now;
+  return cfg.annual.map(a=>{let o=y*12+a.mo-1;if(o>now)o-=12;return {...a,o,late:o<now}})
+    .filter(a=>a.o>=start&&!rows.some(r=>r[2]==='年度'&&idx(rowMonth(r))>=a.o-2&&(r[6]===a.item||String(r[6]).startsWith(a.item+'（')||r[4]===a.item)))
+    .sort((a,b)=>a.o-b.o);
+}
+function renderDue(){
+  const list=dueItems(),bar=$('dueBar');
+  bar.hidden=!list.length||st.g==='年度';
+  bar.textContent=list.length?`待繳 ${list.length} 筆：${list.map(a=>a.item).join('、')}`:'';
+  $('due').hidden=st.g!=='年度'||!cfg.annual.length;
+  if($('due').hidden)return;
+  $('dueList').innerHTML=list.length?list.map((a,i)=>`<label class="du"><input type="checkbox" data-i="${i}"><span>${esc(a.item)}<br><small style="color:var(--mute)">${a.mo} 月${a.late?'・已過月份':''}</small></span><span class="in"><input type="text" inputmode="numeric" data-a="${i}" value="${a.amt||''}" placeholder="金額" aria-label="${esc(a.item)}金額"><input type="date" data-d="${i}" value="${today()}" aria-label="${esc(a.item)}繳費日"></span></label>`).join(''):'<p class="empty">目前沒有待繳的項目。</p>';
+  $('dueGo').hidden=!list.length;
+  $('dueGo').dataset.items=JSON.stringify(list);
+}
+async function addDue(){
+  if(busy||!ready)return;
+  const items=JSON.parse($('dueGo').dataset.items||'[]'),now=nowStr(),list=[];let bad='';
+  document.querySelectorAll('#dueList input[type=checkbox]').forEach(cb=>{
+    if(!cb.checked)return;const i=cb.dataset.i,a=items[i];
+    const v=num(document.querySelector(`#dueList input[data-a="${i}"]`).value),d=document.querySelector(`#dueList input[data-d="${i}"]`).value;
+    if(!(v>0)||!d)bad=a.item;else list.push([d,v,'年度',a.cat,a.item,'',a.item,now]);
+  });
+  if(bad){show(`「${bad}」要填金額和繳費日。`,true);return}
+  if(!list.length){show('先勾選已經繳的項目。',true);return}
+  busy=true;$('dueGo').disabled=true;
+  try{await append(list);last=null;show(`已記錄 ${list.length} 筆，共 $${fmt(list.reduce((s,r)=>s+r[1],0))}`);renderSum()}
+  catch(e){if(!handleErr(e))show(errText(e)+(ambiguous(e)?' 可能已經寫入，按 ↻ 確認後再決定。':''),true)}
+  finally{busy=false;$('dueGo').disabled=false;renderFixed();renderAmt()}
+}
 function renderFixed(){
+  renderDue();
   const box=$('fixed');box.hidden=st.g!=='固定'||!cfg.fixed.length;
   if(box.hidden)return;
   const m=curMonth();
@@ -333,6 +383,8 @@ $('amount').addEventListener('input',e=>{const v=e.target.value.replace(/\D/g,''
 $('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();if(st.cat)save()}});
 $('save').addEventListener('click',save);
 $('fxGo').addEventListener('click',addFixed);
+$('dueGo').addEventListener('click',addDue);
+$('dueBar').addEventListener('click',()=>{st.g='年度';st.cat=null;st.sub='';render();$('due').scrollIntoView({block:'start'})});
 $('refresh').addEventListener('click',()=>{if(ready)load()});
 $('gear').addEventListener('click',()=>openSetup(''));
 $('sGo').addEventListener('click',connect);
