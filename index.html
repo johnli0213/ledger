@@ -202,8 +202,8 @@ function parseCfg(v){
   const cats=src.filter(r=>r&&r[0]&&r[1]).map(r=>({g:String(r[0]).trim(),name:String(r[1]).trim(),subs:split(r[2])}));
   const tags=ok?v.map(r=>r&&r[4]).filter(Boolean).map(String):[];
   const rate=ok?num(v[0]&&v[0][17]):0, fee=ok?(Number(v[0]&&v[0][18])||0):0;
-  const toTwd=x=>{const m=String(x||'').trim().match(/^US\$\s*([\d,.]+)/i);return m?(rate?Math.round(num(m[1])*rate*(1+fee)):0):num(x)};
-  const fixed=ok?v.filter(r=>r&&r[6]&&r[7]&&!/\d/.test(String(r[11]||''))).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),amt:toTwd(r[10])})):[];
+  const toTwd=(x,fee1=fee)=>{const m=String(x||'').trim().match(/^US\$\s*([\d,.]+)/i);return m?(rate?Math.round(num(m[1])*rate*(1+fee1)):0):num(x)};
+  const fixed=ok?v.filter(r=>r&&r[6]&&r[7]&&!/\d/.test(String(r[11]||''))).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),...(cats.some(c=>c.g==='不算支出'&&c.name===String(r[7]).trim())?{g:'不算支出',amt:toTwd(r[10],0)}:{g:'固定',amt:toTwd(r[10])})})):[];
   // 年度大項：繳費月份只寫「5月」的由使用者自己勾選；寫到幾號的由後台自動記
   const annual=ok?v.filter(r=>r&&r[12]&&r[13]).map(r=>{const m=String(r[15]||'').replace(/\s/g,'').match(/^(\d{1,2})月(?:份)?$/);return m&&+m[1]>=1&&+m[1]<=12?{item:String(r[12]).trim(),cat:String(r[13]).trim(),amt:toTwd(r[14]),mo:+m[1]}:null}).filter(Boolean):[];
   return {cats,tags,fixed,annual};
@@ -286,7 +286,7 @@ function renderFixed(){
   const box=$('fixed');box.hidden=st.g!=='固定'||!cfg.fixed.length;
   if(box.hidden)return;
   const m=curMonth();
-  const todo=cfg.fixed.filter(f=>!rows.some(r=>rowMonth(r)===m&&r[2]==='固定'&&(r[6]===f.item||String(r[6]).startsWith(f.item+'（'))));
+  const todo=cfg.fixed.filter(f=>!rows.some(r=>rowMonth(r)===m&&r[2]===f.g&&(r[6]===f.item||String(r[6]).startsWith(f.item+'（'))));
   $('fxList').innerHTML=todo.length?todo.map((f,i)=>`<label><input type="checkbox" data-i="${i}"><span>${esc(f.item)}<br><small style="color:var(--mute)">${esc(f.cat)}${f.tag?'・'+esc(f.tag):''}</small></span><input type="text" inputmode="numeric" data-a="${i}" value="${f.amt||''}" placeholder="金額"></label>`).join(''):`<p class="empty">${esc(m)} 的固定帳單都記好了。</p>`;
   $('fxGo').hidden=!todo.length;
   $('fxGo').dataset.items=JSON.stringify(todo);
@@ -353,7 +353,7 @@ async function addFixed(){
   const list=[];
   document.querySelectorAll('#fxList input[type=checkbox]').forEach(cb=>{
     if(!cb.checked)return;const i=cb.dataset.i,f=todo[i],a=num(document.querySelector(`#fxList input[data-a="${i}"]`).value);
-    if(f&&a)list.push([d,a,'固定',f.cat,f.sub,f.tag,f.item,now]);
+    if(f&&a)list.push([d,a,f.g,f.cat,f.sub,f.tag,f.item,now]);
   });
   if(!list.length){show('勾選的帳單需要填金額。',true);return}
   busy=true;$('fxGo').disabled=true;
