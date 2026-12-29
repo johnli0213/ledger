@@ -120,7 +120,7 @@ li small{color:var(--mute)}li b{white-space:nowrap}
   <button class="duebar" id="dueBar" hidden></button>
   <nav class="groups" id="groups" aria-label="群組"></nav>
   <div class="cats" id="cats"></div>
-  <div id="subWrap" hidden><div class="lbl">細項（選填）</div><div class="chips" id="subs"></div></div>
+  <div id="subWrap" hidden><div class="lbl" id="subLbl">細項（選填）</div><div class="chips" id="subs"></div></div>
   <div class="lbl">標籤（選填）</div><div class="chips" id="tags"></div>
   <input class="note" id="note" placeholder="備註（選填）" autocomplete="off">
 
@@ -232,16 +232,21 @@ function render(){
   const cs=cfg.cats.filter(c=>c.g===st.g);
   $('cats').innerHTML=cs.map(c=>`<button data-c="${esc(c.name)}" aria-pressed="${c.name===st.cat}">${esc(c.name)}</button>`).join('')||'<p class="empty">這個群組在「設定」裡沒有類別。</p>';
   const cur=cs.find(c=>c.name===st.cat);
-  $('subWrap').hidden=!(cur&&cur.subs.length>1);
+  const must=!!cur&&NEED_SUB.includes(cur.name);
+  $('subWrap').hidden=!(cur&&(cur.subs.length>1||must&&cur.subs.length));
+  $('subLbl').textContent=must?'細項（必選）':'細項（選填）';
   $('subs').innerHTML=cur?cur.subs.map(s=>`<button data-s="${esc(s)}" aria-pressed="${s===st.sub}">${esc(s)}</button>`).join(''):'';
   $('tags').innerHTML=cfg.tags.map(t=>`<button data-t="${esc(t)}" aria-pressed="${t===st.tag}">${esc(t)}</button>`).join('');
   renderAmt();renderFixed();renderReport();
 }
+// 這些大類一定要選細項才能記
+const NEED_SUB=['公司代墊'];
+const needSub=()=>{const c=cfg.cats.find(c=>c.g===st.g&&c.name===st.cat);return !!(c&&c.subs.length&&NEED_SUB.includes(c.name)&&!st.sub)};
 function renderAmt(){
   const a=Number(st.amt||0);
   const b=$('save');
-  b.disabled=busy||!a||!st.cat||!ready;
-  b.textContent=busy?'寫入中…':!ready?'連線中…':!a?'輸入金額':!st.cat?'選一個類別':`記一筆　${st.cat}${st.sub?'・'+st.sub:''}　$${fmt(a)}`;
+  b.disabled=busy||!a||!st.cat||!ready||needSub();
+  b.textContent=busy?'寫入中…':!ready?'連線中…':!a?'輸入金額':!st.cat?'選一個類別':needSub()?'選一個細項':`記一筆　${st.cat}${st.sub?'・'+st.sub:''}　$${fmt(a)}`;
 }
 const curMonth=()=>($('date').value||today()).slice(0,7);
 const rowMonth=r=>(r[8]||String(r[0]||'').replace(/\//g,'-').slice(0,7));
@@ -323,7 +328,7 @@ async function append(list){
   return r;
 }
 async function save(){
-  const a=Number(st.amt);if(!a||!st.cat||busy||!ready)return;
+  const a=Number(st.amt);if(!a||!st.cat||busy||!ready||needSub())return;
   busy=true;renderAmt();
   const row=[$('date').value||today(),a,st.g,st.cat,st.sub,st.tag,$('note').value.trim(),nowStr()];
   try{
