@@ -60,7 +60,31 @@ input[type=date],.note,.fx input,.setup input{font:inherit;font-size:16px;color:
 .sum{margin-top:28px;border-top:2px solid var(--ink);padding-top:12px}
 .sum h2{font-size:15px;margin:14px 0 8px}
 .tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.tot div{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--mute)}
+.tot button{position:relative;border:0;text-align:left;background:var(--soft);border-radius:12px;padding:10px 28px 10px 12px;font-size:13px;color:var(--mute)}
+.tot button::after{content:"›";position:absolute;right:12px;top:50%;transform:translateY(-50%);font-size:22px;color:var(--mute)}
+.dt .hd{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;margin-top:10px}
+.dt .hd h2{margin:0;text-align:center;font-size:18px}
+.dt .mon{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;text-align:center;margin-top:14px;font-size:16px}
+.dt .ico:disabled{opacity:.3}
+.dt .big{text-align:center;font:800 56px/1.1 "Sofia Sans Condensed",sans-serif;margin:6px 0 2px}
+.dt .cmp{text-align:center;font-size:14px;color:var(--mute);min-height:21px}
+.dt .chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-top:16px}
+.dt .chart button{border:0;background:none;padding:0;font-size:13px;color:var(--mute);display:grid;gap:4px;justify-items:center}
+.dt .chart .col{height:90px;width:100%;display:flex;align-items:flex-end;border-bottom:1px solid var(--line)}
+.dt .chart i{display:block;width:100%;border-radius:6px 6px 0 0;background:var(--line)}
+.dt .chart button[aria-pressed=true]{color:var(--ink);font-weight:600}
+.dt .chart button[aria-pressed=true] i{background:var(--acc)}
+.dt details{border-bottom:1px solid var(--line)}
+.dt summary{list-style:none;cursor:pointer;padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:4px 10px;align-items:baseline}
+.dt summary::-webkit-details-marker{display:none}
+.dt summary::after{content:"›";grid-area:1/3;color:var(--mute);font-size:20px;line-height:1;transition:transform .15s}
+.dt details[open] summary::after{transform:rotate(90deg)}
+.dt summary span{font-size:16px;font-weight:600}.dt summary small{color:var(--mute);font-weight:400;margin-left:6px}
+.dt summary b{font:800 22px/1 "Sofia Sans Condensed",sans-serif;white-space:nowrap}
+.dt summary em{grid-column:1/3;height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+.dt summary em i{display:block;height:100%;border-radius:3px;background:var(--acc)}
+.dt details ul{padding:0 0 10px}
+.dt details li:last-child{border-bottom:0}
 .tot b{display:block;font:800 24px/1.1 "Sofia Sans Condensed",sans-serif;color:var(--ink);white-space:nowrap}
 .bar{display:grid;grid-template-columns:72px minmax(0,1fr) 72px;gap:8px;align-items:center;font-size:14px;padding:4px 0}
 .bar i{display:block;height:12px;border-radius:6px;background:var(--acc)}
@@ -159,6 +183,16 @@ li small{color:var(--mute)}li b{white-space:nowrap}
     <h2>本月最近幾筆</h2><ul id="recent"></ul>
   </section>
   </main>
+
+  <section class="dt" id="detail" hidden>
+    <div class="hd"><button class="ico" id="dBack" aria-label="返回">‹</button><h2 id="dName"></h2><span></span></div>
+    <div class="mon"><button class="ico" id="dPrev" aria-label="上個月">‹</button><span id="dMonth"></span><button class="ico" id="dNext" aria-label="下個月">›</button></div>
+    <div class="big" id="dTotal"></div>
+    <div class="cmp" id="dCmp"></div>
+    <div class="chart" id="dChart"></div>
+    <div class="lbl">依類別，點一下看每一筆</div>
+    <div id="dList"></div>
+  </section>
 </div>
 
 <script>
@@ -189,12 +223,21 @@ async function api(fn,...args){
   return r.result;
 }
 
+let dg='',dm='',dY=0;const dOpen=new Set();
 let ready=false, cfg=parseCfg(null), rows=[], last=null, busy=false;
 const st={g:'日常',cat:null,sub:'',tag:'',amt:''};
 try{st.g=localStorage.getItem('ledger.g')||'日常'}catch(e){}
 if(!GROUPS.includes(st.g))st.g='日常';
 $('date').value=today();
 
+function parseRemind(v){
+  const t=String(v||'').replace(/\s/g,'');if(!t.startsWith('提醒'))return null;
+  const x=t.slice(2),d=n=>n>=1&&n<=31;let m;
+  if((m=x.match(/^(?:每月)?(\d{1,2})[日號]?$/))&&d(+m[1]))return {day:+m[1],months:null};
+  if((m=x.match(/^(單月|雙月)(\d{1,2})[日號]?$/))&&d(+m[2]))return {day:+m[2],months:m[1]==='單月'?[1,3,5,7,9,11]:[2,4,6,8,10,12]};
+  if((m=x.match(/^([\d.,、\/]+)月(\d{1,2})[日號]?$/))&&d(+m[2])){const ms=m[1].split(/[.,、\/]/).map(Number).filter(n=>n>=1&&n<=12);if(ms.length)return {day:+m[2],months:ms}}
+  return null;
+}
 function parseCfg(v){
   const ok=Array.isArray(v)&&v.some(r=>r&&r[0]&&r[1]);
   const src=ok?v:DEF.map(r=>[...r]);
@@ -204,8 +247,11 @@ function parseCfg(v){
   const toTwd=(x,fee1=fee)=>{const m=String(x||'').trim().match(/^US\$\s*([\d,.]+)/i);return m?(rate?Math.round(num(m[1])*rate*(1+fee1)):0):num(x)};
   const fixed=ok?v.filter(r=>r&&r[6]&&r[7]&&!/\d/.test(String(r[11]||''))).map(r=>({item:String(r[6]),cat:String(r[7]),sub:String(r[8]||''),tag:String(r[9]||''),...(cats.some(c=>c.g==='不算支出'&&c.name===String(r[7]).trim())?{g:'不算支出',amt:toTwd(r[10],0)}:{g:'固定',amt:toTwd(r[10])})})):[];
   // 年度大項：繳費月份只寫「5月」的由使用者自己勾選；寫到幾號的由後台自動記
-  const annual=ok?v.filter(r=>r&&r[12]&&r[13]).map(r=>{const m=String(r[15]||'').replace(/\s/g,'').match(/^(\d{1,2})月(?:份)?$/);return m&&+m[1]>=1&&+m[1]<=12?{item:String(r[12]).trim(),cat:String(r[13]).trim(),amt:toTwd(r[14]),mo:+m[1]}:null}).filter(Boolean):[];
-  return {cats,tags,fixed,annual};
+  const annual=ok?v.filter(r=>r&&r[12]&&r[13]).map(r=>{const m=String(r[15]||'').replace(/\s/g,'').match(/^(\d{1,2})月(?:份)?$/);return m&&+m[1]>=1&&+m[1]<=12?{item:String(r[12]).trim(),cat:String(r[13]).trim(),amt:toTwd(r[14]),mo:+m[1],g:'年度',sub:String(r[12]).trim(),tag:''}:null}).filter(Boolean):[];
+  // 扣款日寫「提醒6」「提醒單月6」「提醒3,6,9,12月10」的固定帳單：到期提醒，繳完自己勾選
+  const remind=ok?v.filter(r=>r&&r[6]&&r[7]).map(r=>{const sc=parseRemind(r[11]);if(!sc)return null;const no=cats.some(c=>c.g==='不算支出'&&c.name===String(r[7]).trim());
+    return {item:String(r[6]).trim(),cat:String(r[7]).trim(),sub:String(r[8]||'').trim(),tag:String(r[9]||'').trim(),g:no?'不算支出':'固定',amt:toTwd(r[10],no?0:fee),...sc}}).filter(Boolean):[];
+  return {cats,tags,fixed,annual,remind};
 }
 function errText(e){
   const c=e&&e.code;
@@ -218,7 +264,7 @@ function show(t,err,undo){const m=$('msg');m.className='msg'+(err?' err':'');m.t
 const setStatus=t=>{$('status').textContent=t};
 
 function openSetup(note){
-  ready=false;
+  ready=false;dg='';$('detail').hidden=true;
   $('setup').hidden=false;$('app').hidden=true;
   $('sUrl').value=conf.url;$('sKey').value='';
   const m=$('sMsg');m.className='msg'+(note?' err':'');m.textContent=note||'';
@@ -252,21 +298,30 @@ const curMonth=()=>($('date').value||today()).slice(0,7);
 const rowMonth=r=>(r[8]||String(r[0]||'').replace(/\//g,'-').slice(0,7));
 // 待繳：最近一次該繳的月份已到，而且從那之前兩個月起都沒有紀錄。開始記帳以前的不列。
 function dueItems(){
-  const [y,m]=today().split('-').map(Number),now=y*12+m-1;
+  const [y,m,dd]=today().split('-').map(Number),now=y*12+m-1;
   const idx=s=>{const a=String(s).split('-').map(Number);return a[0]*12+a[1]-1};
   const ms=rows.map(rowMonth).filter(x=>/^\d{4}-\d{2}$/.test(x)).map(idx);
   const start=ms.length?Math.min(now,...ms):now;
+  const names=cfg.remind.concat(cfg.fixed).map(f=>f.item);
+  const isItem=(n,i)=>n===i||String(n).startsWith(i+'（');
+  const rem=cfg.remind.map(f=>{
+    let o=now;
+    if(dd<Math.min(f.day,new Date(y,m,0).getDate()))o--;
+    while(f.months&&!f.months.includes(o%12+1))o--;
+    return {...f,o,mo:o%12+1,late:o<now};
+  }).filter(f=>f.o>=start&&!rows.some(r=>r[2]===f.g&&idx(rowMonth(r))>=f.o&&(isItem(r[6],f.item)||r[3]===f.cat&&!!f.sub&&r[4]===f.sub&&!names.some(n=>n!==f.item&&isItem(r[6],n)))));
   return cfg.annual.map(a=>{let o=y*12+a.mo-1;if(o>now)o-=12;return {...a,o,late:o<now}})
     .filter(a=>a.o>=start&&!rows.some(r=>r[2]==='年度'&&idx(rowMonth(r))>=a.o-2&&(r[6]===a.item||String(r[6]).startsWith(a.item+'（')||r[4]===a.item)))
-    .sort((a,b)=>a.o-b.o);
+    .concat(rem).sort((a,b)=>a.o-b.o||(a.day||0)-(b.day||0));
 }
 function renderDue(){
   const list=dueItems(),bar=$('dueBar');
-  bar.hidden=!list.length||st.g==='年度';
+  const inDue=st.g==='年度'&&cfg.annual.length||st.g==='固定'&&cfg.remind.length;
+  bar.hidden=!list.length||!!inDue;
   bar.textContent=list.length?`待繳 ${list.length} 筆：${list.map(a=>a.item).join('、')}`:'';
-  $('due').hidden=st.g!=='年度'||!cfg.annual.length;
+  $('due').hidden=!inDue;
   if($('due').hidden)return;
-  $('dueList').innerHTML=list.length?list.map((a,i)=>`<label class="du"><input type="checkbox" data-i="${i}"><span>${esc(a.item)}<br><small style="color:var(--mute)">${a.mo} 月${a.late?'・已過月份':''}</small></span><span class="in"><input type="text" inputmode="numeric" data-a="${i}" value="${a.amt||''}" placeholder="金額" aria-label="${esc(a.item)}金額"><input type="date" data-d="${i}" value="${today()}" aria-label="${esc(a.item)}繳費日"></span></label>`).join(''):'<p class="empty">目前沒有待繳的項目。</p>';
+  $('dueList').innerHTML=list.length?list.map((a,i)=>`<label class="du"><input type="checkbox" data-i="${i}"><span>${esc(a.item)}<br><small style="color:var(--mute)">${a.day?a.mo+'/'+Math.min(a.day,new Date(Math.floor(a.o/12),a.mo,0).getDate())+' 到期':a.mo+' 月'}${a.late?'・已過月份':''}</small></span><span class="in"><input type="text" inputmode="numeric" data-a="${i}" value="${a.amt||''}" placeholder="金額" aria-label="${esc(a.item)}金額"><input type="date" data-d="${i}" value="${today()}" aria-label="${esc(a.item)}繳費日"></span></label>`).join(''):'<p class="empty">目前沒有待繳的項目。</p>';
   $('dueGo').hidden=!list.length;
   $('dueGo').dataset.items=JSON.stringify(list);
 }
@@ -276,7 +331,7 @@ async function addDue(){
   document.querySelectorAll('#dueList input[type=checkbox]').forEach(cb=>{
     if(!cb.checked)return;const i=cb.dataset.i,a=items[i];
     const v=num(document.querySelector(`#dueList input[data-a="${i}"]`).value),d=document.querySelector(`#dueList input[data-d="${i}"]`).value;
-    if(!(v>0)||!d)bad=a.item;else list.push([d,v,'年度',a.cat,a.item,'',a.item,now]);
+    if(!(v>0)||!d)bad=a.item;else list.push([d,v,a.g,a.cat,a.sub,a.tag,a.item,now]);
   });
   if(bad){show(`「${bad}」要填金額和繳費日。`,true);return}
   if(!list.length){show('先勾選已經繳的項目。',true);return}
@@ -302,7 +357,8 @@ function renderSum(){
   const d=by('日常'),f=by('固定'),y=by('年度'),x=by('不算支出');
   $('mLabel').textContent=`${Number(m.slice(5))} 月支出`;
   $('mTotal').textContent='$'+fmt(d+f);
-  $('tot').innerHTML=[['日常',d],['固定',f],['年度（實繳）',y],['不算支出',x]].map(([k,v])=>`<div>${esc(k)}<b>$${fmt(v)}</b></div>`).join('');
+  $('tot').innerHTML=[['日常',d],['固定',f],['年度（實繳）',y],['不算支出',x]].map(([k,v])=>`<button data-g="${esc(k.replace('（實繳）',''))}">${esc(k)}<b>$${fmt(v)}</b></button>`).join('');
+  if(dg)renderDetail();
   const cats={};mr.filter(r=>r[2]==='日常').forEach(r=>{cats[r[3]]=(cats[r[3]]||0)+num(r[1])});
   const list=Object.entries(cats).sort((a,b)=>b[1]-a[1]),mx=list.length?list[0][1]:1;
   $('bars').innerHTML=list.length?list.map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><span><i style="width:${Math.max(3,v/mx*100).toFixed(1)}%"></i></span><span>$${fmt(v)}</span></div>`).join(''):'<p class="empty">這個月還沒有日常支出。</p>';
@@ -388,12 +444,42 @@ $('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();i
 $('save').addEventListener('click',save);
 $('fxGo').addEventListener('click',addFixed);
 $('dueGo').addEventListener('click',addDue);
-$('dueBar').addEventListener('click',()=>{st.g='年度';st.cat=null;st.sub='';render();$('due').scrollIntoView({block:'start'})});
+$('dueBar').addEventListener('click',()=>{st.g=(dueItems()[0]||{}).g==='年度'?'年度':'固定';st.cat=null;st.sub='';render();$('due').scrollIntoView({block:'start'})});
 $('refresh').addEventListener('click',()=>{if(ready)load()});
 $('gear').addEventListener('click',()=>openSetup(''));
 $('sGo').addEventListener('click',connect);
 $('sKey').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
 $('date').addEventListener('change',renderFixed);
+
+// ---- 群組明細：點方塊進入，可切換月份 ----
+const mAdd=(m,n)=>{const [y,k]=m.split('-').map(Number),d=new Date(y,k-1+n,1);return `${d.getFullYear()}-${p2(d.getMonth()+1)}`};
+const mSum=m=>rows.filter(r=>r[2]===dg&&rowMonth(r)===m).reduce((s,r)=>s+num(r[1]),0);
+function renderDetail(){
+  const cur=today().slice(0,7),ms=rows.filter(r=>r[2]===dg).map(rowMonth).filter(x=>/^\d{4}-\d{2}$/.test(x)).sort();
+  const lo=ms.length&&ms[0]<cur?ms[0]:cur,hi=ms.length&&ms[ms.length-1]>cur?ms[ms.length-1]:cur;
+  const list=rows.filter(r=>r[2]===dg&&rowMonth(r)===dm),tot=mSum(dm);
+  $('dName').textContent=dg;
+  $('dMonth').textContent=`${dm.slice(0,4)} 年 ${Number(dm.slice(5))} 月`;
+  $('dTotal').textContent='$'+fmt(tot);
+  $('dPrev').disabled=dm<=lo;$('dNext').disabled=dm>=hi;
+  const pm=mAdd(dm,-1),df=tot-mSum(pm);
+  $('dCmp').textContent=pm<lo?'':df===0?'跟上個月一樣':`比上個月${df>0?'多':'少'} $${fmt(Math.abs(df))}`;
+  const end=dm>cur?dm:mAdd(dm,5)<=cur?mAdd(dm,5):cur,win=[5,4,3,2,1,0].map(n=>mAdd(end,-n)),vs=win.map(mSum),mx=Math.max(1,...vs);
+  $('dChart').hidden=lo===hi;
+  $('dChart').innerHTML=win.map((m,i)=>`<button data-m="${m}" aria-pressed="${m===dm}" ${m<lo||m>hi?'disabled':''} aria-label="${Number(m.slice(5))} 月 $${fmt(vs[i])}"><span class="col"><i style="height:${vs[i]?Math.max(4,vs[i]/mx*100).toFixed(1):0}%"></i></span>${Number(m.slice(5))} 月</button>`).join('');
+  const by={};list.forEach(r=>{(by[r[3]]=by[r[3]]||[]).push(r)});
+  const cs=Object.entries(by).map(([k,l])=>[k,l,l.reduce((s,r)=>s+num(r[1]),0)]).sort((a,b)=>b[2]-a[2]);
+  $('dList').innerHTML=cs.length?cs.map(([k,l,v])=>`<details data-k="${esc(k)}" ${dOpen.has(k)?'open':''}><summary><span>${esc(k)}<small>${l.length} 筆・${tot?Math.round(v/tot*100):0}%</small></span><b>$${fmt(v)}</b><em><i style="width:${tot?(v/tot*100).toFixed(1):0}%"></i></em></summary><ul>${[...l].sort((a,b)=>normD(b[0])<normD(a[0])?-1:normD(b[0])>normD(a[0])?1:0).map(r=>`<li><small>${esc(normD(r[0]).slice(5).replace('-','/'))}</small><span>${esc(r[4]||r[6]||r[3])}${r[5]?' <small>'+esc(r[5])+'</small>':''}${r[4]&&r[6]&&r[6]!==r[4]?'<br><small>'+esc(r[6])+'</small>':''}</span><b>$${fmt(num(r[1]))}</b></li>`).join('')}</ul></details>`).join(''):'<p class="empty">這個月沒有紀錄。</p>';
+}
+function openDetail(g){dg=g;dm=today().slice(0,7);dOpen.clear();dY=scrollY;$('app').hidden=true;$('detail').hidden=false;renderDetail();scrollTo(0,0);history.pushState({d:1},'')}
+function closeDetail(){if(!dg)return;dg='';$('detail').hidden=true;$('app').hidden=!$('setup').hidden;scrollTo(0,dY)}
+$('tot').addEventListener('click',e=>{const b=e.target.closest('button');if(b)openDetail(b.dataset.g)});
+$('dBack').addEventListener('click',()=>history.back());
+addEventListener('popstate',closeDetail);
+$('dPrev').addEventListener('click',()=>{dm=mAdd(dm,-1);renderDetail()});
+$('dNext').addEventListener('click',()=>{dm=mAdd(dm,1);renderDetail()});
+$('dChart').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&!b.disabled){dm=b.dataset.m;renderDetail()}});
+$('dList').addEventListener('toggle',e=>{const k=e.target.dataset.k;if(k)e.target.open?dOpen.add(k):dOpen.delete(k)},true);
 
 // ---- 代墊報帳：選一段日期，按細項加總並複製明細 ----
 const WD='日一二三四五六';
