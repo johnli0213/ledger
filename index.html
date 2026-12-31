@@ -153,16 +153,9 @@ li small{color:var(--mute)}li b{white-space:nowrap}
 
   <section class="fx" id="due" hidden>
     <h3>待繳清單</h3>
-    <p>繳完再勾選，填上實際金額和繳費日。沒繳的會一直留在這裡。</p>
+    <p>繳完再勾選，填上實際金額和繳費日。用上面的「記一筆」記過的，會自動從這裡消失。</p>
     <div id="dueList"></div>
-    <button class="sec" id="dueGo">記錄已繳的項目</button>
-  </section>
-
-  <section class="fx" id="fixed" hidden>
-    <h3>帶入本月固定帳單</h3>
-    <p>繳了哪筆就勾哪筆，金額可以直接改。已設定扣款日的會自動記帳，不會出現在這裡。</p>
-    <div id="fxList"></div>
-    <button class="sec" id="fxGo">帶入勾選的帳單</button>
+    <button class="save" id="dueGo" disabled>勾選已繳的項目</button>
   </section>
 
   <section class="rp" id="report" hidden>
@@ -315,15 +308,25 @@ function dueItems(){
     .concat(rem).sort((a,b)=>a.o-b.o||(a.day||0)-(b.day||0));
 }
 function renderDue(){
-  const list=dueItems(),bar=$('dueBar');
-  const inDue=st.g==='年度'&&cfg.annual.length||st.g==='固定'&&cfg.remind.length;
-  bar.hidden=!list.length||!!inDue;
-  bar.textContent=list.length?`待繳 ${list.length} 筆：${list.map(a=>a.item).join('、')}`:'';
-  $('due').hidden=!inDue;
-  if($('due').hidden)return;
-  $('dueList').innerHTML=list.length?list.map((a,i)=>`<label class="du"><input type="checkbox" data-i="${i}"><span>${esc(a.item)}<br><small style="color:var(--mute)">${a.day?a.mo+'/'+Math.min(a.day,new Date(Math.floor(a.o/12),a.mo,0).getDate())+' 到期':a.mo+' 月'}${a.late?'・已過月份':''}</small></span><span class="in"><input type="text" inputmode="numeric" data-a="${i}" value="${a.amt||''}" placeholder="金額" aria-label="${esc(a.item)}金額"><input type="date" data-d="${i}" value="${today()}" aria-label="${esc(a.item)}繳費日"></span></label>`).join(''):'<p class="empty">目前沒有待繳的項目。</p>';
+  const all=dueItems(),list=all.filter(a=>a.g===st.g),rest=all.filter(a=>a.g!==st.g),bar=$('dueBar');
+  bar.hidden=!rest.length;
+  bar.textContent=rest.length?`待繳 ${rest.length} 筆：${rest.map(a=>a.item).join('、')}`:'';
+  bar.dataset.g=rest.length?rest[0].g:'';
+  $('due').hidden=!list.length;
+  $('dueList').innerHTML=list.length?list.map((a,i)=>`<label class="du"><input type="checkbox" data-i="${i}"><span>${esc(a.item)}<br><small style="color:var(--mute)">${a.day?a.mo+'/'+Math.min(a.day,new Date(Math.floor(a.o/12),a.mo,0).getDate())+' 起提醒':a.mo+' 月'}${a.late?'・已過月份':''}</small></span><span class="in"><input type="text" inputmode="numeric" data-a="${i}" value="${a.amt||''}" placeholder="金額" aria-label="${esc(a.item)}金額"><input type="date" data-d="${i}" value="${today()}" aria-label="${esc(a.item)}繳費日"></span></label>`).join(''):'<p class="empty">目前沒有待繳的項目。</p>';
   $('dueGo').hidden=!list.length;
   $('dueGo').dataset.items=JSON.stringify(list);
+  renderDueBtn();
+}
+// 按鈕直接寫出會記什麼、多少錢
+function renderDueBtn(){
+  const items=JSON.parse($('dueGo').dataset.items||'[]'),b=$('dueGo');let n=0,sum=0,name='',miss=false;
+  document.querySelectorAll('#dueList input[type=checkbox]').forEach(cb=>{
+    if(!cb.checked)return;const i=cb.dataset.i,v=num(document.querySelector(`#dueList input[data-a="${i}"]`).value);
+    n++;sum+=v;name=items[i].item;if(!(v>0)||!document.querySelector(`#dueList input[data-d="${i}"]`).value)miss=true;
+  });
+  b.disabled=busy||!ready||!n||miss;
+  b.textContent=busy?'寫入中…':!n?'勾選已繳的項目':miss?'填上金額和繳費日':n===1?`記一筆　${name}　$${fmt(sum)}`:`記 ${n} 筆　共 $${fmt(sum)}`;
 }
 async function addDue(){
   if(busy||!ready)return;
@@ -335,21 +338,12 @@ async function addDue(){
   });
   if(bad){show(`「${bad}」要填金額和繳費日。`,true);return}
   if(!list.length){show('先勾選已經繳的項目。',true);return}
-  busy=true;$('dueGo').disabled=true;
+  busy=true;renderDueBtn();
   try{await append(list);last=null;show(`已記錄 ${list.length} 筆，共 $${fmt(list.reduce((s,r)=>s+r[1],0))}`);renderSum()}
   catch(e){if(!handleErr(e))show(errText(e)+(ambiguous(e)?' 可能已經寫入，按 ↻ 確認後再決定。':''),true)}
-  finally{busy=false;$('dueGo').disabled=false;renderFixed();renderAmt()}
+  finally{busy=false;renderFixed();renderAmt()}
 }
-function renderFixed(){
-  renderDue();
-  const box=$('fixed');box.hidden=st.g!=='固定'||!cfg.fixed.length;
-  if(box.hidden)return;
-  const m=curMonth();
-  const todo=cfg.fixed.filter(f=>!rows.some(r=>rowMonth(r)===m&&r[2]===f.g&&(r[6]===f.item||String(r[6]).startsWith(f.item+'（'))));
-  $('fxList').innerHTML=todo.length?todo.map((f,i)=>`<label><input type="checkbox" data-i="${i}"><span>${esc(f.item)}<br><small style="color:var(--mute)">${esc(f.cat)}${f.tag?'・'+esc(f.tag):''}</small></span><input type="text" inputmode="numeric" data-a="${i}" value="${f.amt||''}" placeholder="金額"></label>`).join(''):`<p class="empty">${esc(m)} 的固定帳單都記好了。</p>`;
-  $('fxGo').hidden=!todo.length;
-  $('fxGo').dataset.items=JSON.stringify(todo);
-}
+const renderFixed=()=>renderDue();
 function renderSum(){
   if(typeof renderReport==='function')try{renderReport()}catch(e){}
   const m=today().slice(0,7), mr=rows.filter(r=>rowMonth(r)===m);
@@ -407,20 +401,6 @@ async function doUndo(){
   }catch(e){if(!handleErr(e))show(errText(e),true)}
   finally{last=null;busy=false;renderAmt()}
 }
-async function addFixed(){
-  if(busy||!ready)return;
-  const todo=JSON.parse($('fxGo').dataset.items||'[]'),d=$('date').value||today(),now=nowStr();
-  const list=[];
-  document.querySelectorAll('#fxList input[type=checkbox]').forEach(cb=>{
-    if(!cb.checked)return;const i=cb.dataset.i,f=todo[i],a=num(document.querySelector(`#fxList input[data-a="${i}"]`).value);
-    if(f&&a)list.push([d,a,f.g,f.cat,f.sub,f.tag,f.item,now]);
-  });
-  if(!list.length){show('勾選的帳單需要填金額。',true);return}
-  busy=true;$('fxGo').disabled=true;
-  try{await append(list);last=null;show(`已帶入 ${list.length} 筆固定帳單，共 $${fmt(list.reduce((s,r)=>s+r[1],0))}`);renderSum()}
-  catch(e){if(!handleErr(e))show(errText(e)+(ambiguous(e)?' 可能已經寫入，按 ↻ 確認後再決定。':''),true)}
-  finally{busy=false;$('fxGo').disabled=false;renderFixed();renderAmt()}
-}
 async function connect(){
   const u=$('sUrl').value.trim(), k=$('sKey').value, m=$('sMsg');
   if(!okUrl(u)){m.className='msg err';m.textContent='網址格式不對，應該是 https://script.google.com/macros/s/…/exec';return}
@@ -442,9 +422,10 @@ $('tags').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('amount').addEventListener('input',e=>{const v=e.target.value.replace(/\D/g,'').replace(/^0+/,'').slice(0,8);if(e.target.value!==v)e.target.value=v;st.amt=v;renderAmt()});
 $('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.target.blur();if(st.cat)save()}});
 $('save').addEventListener('click',save);
-$('fxGo').addEventListener('click',addFixed);
 $('dueGo').addEventListener('click',addDue);
-$('dueBar').addEventListener('click',()=>{st.g=(dueItems()[0]||{}).g==='年度'?'年度':'固定';st.cat=null;st.sub='';render();$('due').scrollIntoView({block:'start'})});
+$('dueList').addEventListener('input',renderDueBtn);
+$('dueList').addEventListener('change',renderDueBtn);
+$('dueBar').addEventListener('click',()=>{st.g=$('dueBar').dataset.g||st.g;st.cat=null;st.sub='';render();$('due').scrollIntoView({block:'start'})});
 $('refresh').addEventListener('click',()=>{if(ready)load()});
 $('gear').addEventListener('click',()=>openSetup(''));
 $('sGo').addEventListener('click',connect);
